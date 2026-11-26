@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دليل الوجهات AR</title>
+<style>
+:root{--bg:#0b0d12;--sf:#161a23;--tx:#f2f4f8;--mu:#8b93a7;--ac:#f5c542;--gr:#3ddc97;--bl:#4aa3ff;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+button,select,input{font:inherit;color:var(--tx);background:var(--sf);border:1px solid #2a3040;border-radius:10px;padding:9px 12px}
+button{cursor:pointer}button.p{background:var(--ac);color:#111;border:0;font-weight:700}
+button.on{outline:2px solid var(--ac)}
+.w{max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:6px 0}h2{font-size:16px;color:var(--ac);margin:18px 0 8px}
+.card{background:var(--sf);border-radius:14px;padding:14px;margin:10px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#list button{display:block;width:100%;text-align:right;margin:6px 0}
+#ar{position:fixed;inset:0;background:#000;display:none;touch-action:none}
+#ar video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:absolute;top:env(safe-area-inset-top,0px);left:0;right:0;padding:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#info{background:#000a;border-radius:14px;padding:10px 14px;backdrop-filter:blur(6px)}
+#mm{width:110px;height:110px;border-radius:50%;background:#000a;border:2px solid #fff3}
+#bt{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom,0px));left:0;right:0;display:flex;gap:8px;justify-content:center}
+#ac{width:100%;border-radius:12px;background:#10131a;touch-action:none;display:block}
+.qr{display:inline-block;margin:8px;text-align:center;background:#fff;color:#000;padding:8px;border-radius:10px;font-size:12px}
+small{color:var(--mu)}
+</style>
+</head>
+<body>
+
+<div id="vis" class="w">
+  <h1>🧭 دليلك داخل المكان</h1>
+  <div class="card">أنت الآن عند: <b id="from"></b></div>
+  <input id="q" placeholder="ابحث عن وجهتك…" style="width:100%">
+  <div id="list"></div>
+  <p><small>للتحكم في المحتوى: افتح <a href="#admin" style="color:var(--ac)">لوحة الأدمن</a></small></p>
+</div>
+
+<div id="ar">
+  <video id="vd" playsinline muted autoplay></video>
+  <canvas id="cv"></canvas>
+  <div id="hud"><div id="info"></div><canvas id="mm" width="220" height="220"></canvas></div>
+  <div id="bt"><button id="stp">+ خطوة</button><button id="ex">إنهاء</button></div>
+</div>
+
+<div id="adm" class="w" style="display:none">
+  <h1>⚙️ لوحة الأدمن</h1>
+  <div class="card">
+    <h2>1) خريطة المكان</h2>
+    <div class="row"><input type="file" id="img" accept="image/*"><button id="noimg">بدون صورة (شبكة)</button></div>
+    <small>ارفع صورة الماب (مخطط الكومبوند أو لقطة من خرائط جوجل). يتم ضغطها تلقائيًا.</small>
+  </div>
+  <div class="card">
+    <h2>2) أدوات الرسم</h2>
+    <div class="row" id="tools">
+      <button data-t="add" class="on">➕ إضافة نقطة</button>
+      <button data-t="link">🔗 ربط نقطتين</button>
+      <button data-t="move">✋ تحريك/تحديد</button>
+      <button data-t="del">🗑 حذف</button>
+      <button data-t="scale">📏 ضبط المقياس</button>
+    </div>
+    <div class="row" style="margin-top:8px">نوع النقطة الجديدة:
+      <select id="nt"><option value="junc">تقاطع/ممر (بدون اسم)</option><option value="place">وجهة (مبنى/قاعة)</option><option value="gate">بوابة (بداية + QR)</option></select>
+      <button id="ren">✏️ تسمية/تغيير نوع المحدد</button>
+    </div>
+    <p><small id="hint"></small></p>
+    <canvas id="ac"></canvas>
+  </div>
+  <div class="card">
+    <h2>3) المعايرة</h2>
+    <div class="row">المقياس: <b id="mpp"></b> متر/بكسل
+    اتجاه أعلى الماب عن الشمال (درجة): <input id="north" type="number" value="0" style="width:90px"></div>
+    <small>الشمال: لو أعلى الصورة هو الشمال الحقيقي اتركها 0. لو مش كده، قِس زاوية انحرافه (عكس عقارب الساعة = سالب).</small>
+  </div>
+  <div class="card">
+    <h2>4) QR البوابات</h2>
+    <button id="mkqr">توليد QR لكل البوابات</button><div id="qrs"></div>
+  </div>
+  <div class="card">
+    <h2>5) حفظ وتصدير</h2>
+    <div class="row"><button class="p" id="exp">تصدير JSON</button><input type="file" id="imp" accept=".json"><button id="rst">إعادة للنموذج</button></div>
+    <div class="row" style="margin-top:10px"><button class="p" id="pub">🚀 نشر الخريطة للزوار</button></div><small>التعديلات بتتحفظ كمسودة في متصفحك. زر "نشر" بيرفع الخريطة على السيرفر (data/map.json) وكل الزوار يشوفوها فورًا.</small>
+  </div>
+  <p><a href="#" style="color:var(--ac)">← عرض تجربة الزائر</a></p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),R=Math.PI/180;
+const SAMPLE={w:1000,h:700,img:null,mpp:0.5,north:0,
+nodes:[{id:'n1',x:150,y:620,name:'البوابة الرئيسية',t:'gate'},{id:'n2',x:150,y:400,name:'',t:'junc'},{id:'n3',x:520,y:400,name:'',t:'junc'},{id:'n4',x:520,y:150,name:'دار الأوبرا - القاعة 3',t:'place'},{id:'n5',x:880,y:400,name:'عمارة 12',t:'place'},{id:'n6',x:520,y:620,name:'المسرح المكشوف',t:'place'}],
+edges:[['n1','n2'],['n2','n3'],['n3','n4'],['n3','n5'],['n3','n6']]};
+let D,L=null;try{L=JSON.parse(localStorage.getItem('wf'))}catch(e){}
+const save=()=>{try{localStorage.setItem('wf',JSON.stringify(D))}catch(e){alert('الصورة كبيرة، استخدم صورة أصغر')}};
+const N=id=>D.nodes.find(n=>n.id==id);
+
+/* ---------- Routing ---------- */
+function route(a,b){const dist={},prev={},todo=new Set(D.nodes.map(n=>n.id));D.nodes.forEach(n=>dist[n.id]=1e9);dist[a]=0;
+while(todo.size){let u=null;todo.forEach(i=>{if(u===null||dist[i]<dist[u])u=i});if(u==b||dist[u]>=1e9)break;todo.delete(u);
+D.edges.forEach(([x,y])=>{const v=x==u?y:y==u?x:null;if(!v||!todo.has(v))return;const d=dist[u]+Math.hypot(N(u).x-N(v).x,N(u).y-N(v).y);if(d<dist[v]){dist[v]=d;prev[v]=u}})}
+if(dist[b]>=1e9)return null;const p=[];for(let c=b;c;c=prev[c])p.unshift(c);return p}
+
+/* ---------- Mode switch ---------- */
+function mode(){const a=location.hash=='#admin';$('#adm').style.display=a?'':'none';$('#vis').style.display=a?'none':'';if(a)admInit();else visInit()}
+addEventListener('hashchange',mode);
+
+/* ---------- Visitor ---------- */
+let gate;
+function visInit(){const gid=(location.hash.match(/^#g-(\w+)/)||[])[1];
+gate=N(gid)||D.nodes.find(n=>n.t=='gate')||D.nodes[0];$('#from').textContent=gate?gate.name||'نقطة البداية':'—';renderList()}
+function renderList(){const q=$('#q').value.trim(),L=$('#list');L.innerHTML='';
+D.nodes.filter(n=>n.t=='place'&&n.name.includes(q)).forEach(n=>{const b=document.createElement('button');b.textContent='📍 '+n.name;b.onclick=()=>startAR(n.id);L.appendChild(b)});
+if(!L.children.length)L.innerHTML='<small>لا توجد نتائج</small>'}
+$('#q').oninput=renderList;
+
+let P,cum,S,tot,H=0,Pt=0,sens=0,abs=0,off=0,run=0,dest,man=0,stream;
+async function startAR(id){
+  dest=N(id);const r=route(gate.id,id);if(!r){alert('لا يوجد مسار متصل لهذه الوجهة');return}
+  P=r.map(i=>({x:N(i).x*D.mpp,y:N(i).y*D.mpp,id:i}));cum=[0];for(let i=1;i<P.length;i++)cum[i]=cum[i-1]+Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);tot=cum[cum.length-1];S=0;
+  try{if(DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission();if(DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});$('#vd').srcObject=stream}catch(e){}
+  $('#ar').style.display='block';$('#vis').style.display='none';run=1;sens=0;man=0;
+  setTimeout(()=>{if(!sens)man=1},1500);loop()}
+$('#ex').onclick=()=>{run=0;$('#ar').style.display='none';$('#vis').style.display='';stream&&stream.getTracks().forEach(t=>t.stop())};
+$('#stp').onclick=()=>{S=Math.min(tot,S+3)};
+
+function ori(e){if(e.alpha==null)return;if(e.type=='deviceorientationabsolute')abs=1;else if(abs)return;sens=1;
+const A=e.alpha*R,B=e.beta*R,G=e.gamma*R,vx=-Math.cos(A)*Math.sin(G)-Math.sin(A)*Math.sin(B)*Math.cos(G),vy=-Math.sin(A)*Math.sin(G)+Math.cos(A)*Math.sin(B)*Math.cos(G),vz=-Math.cos(B)*Math.cos(G);
+let h=Math.atan2(vx,vy)/R;if(e.webkitCompassHeading!=null)h+=ang(e.webkitCompassHeading-h);
+H+=ang(h-H)*.25;Pt+=((Math.asin(Math.max(-1,Math.min(1,vz)))/R)-Pt)*.25}
+const ang=d=>((d+540)%360)-180;
+addEventListener('deviceorientationabsolute',ori,true);addEventListener('deviceorientation',ori,true);
+let lm=0,lp=0;addEventListener('devicemotion',e=>{if(!run)return;const a=e.accelerationIncludingGravity;if(!a)return;const m=Math.hypot(a.x,a.y,a.z),t=Date.now();lp+=(m-lp)*.3;if(lp>10.8&&m>lm&&t-lm>0&&t-(addEventListener.t||0)>380){addEventListener.t=t;S=Math.min(tot,S+.7)}lm=m});
+let dx0=null;const ar=$('#ar');
+ar.onpointerdown=e=>{if(man)dx0=[e.clientX,e.clientY]};ar.onpointermove=e=>{if(man&&dx0){H-=(e.clientX-dx0[0])*.3;Pt=Math.max(-60,Math.min(60,Pt+(e.clientY-dx0[1])*.2));dx0=[e.clientX,e.clientY]}};ar.onpointerup=()=>dx0=null;
+
+function at(s){s=Math.max(0,Math.min(tot,s));let i=1;while(i<cum.length-1&&cum[i]<s)i++;const t=(s-cum[i-1])/((cum[i]-cum[i-1])||1);return{x:P[i-1].x+(P[i].x-P[i-1].x)*t,y:P[i-1].y+(P[i].y-P[i-1].y)*t}}
+function proj(u,pt,cw,ch,f){const dx=pt.x-u.x,dy=pt.y-u.y,r=Math.hypot(dx,dy),br=Math.atan2(dx,-dy)+D.north*R,E=r*Math.sin(br),Nn=r*Math.cos(br),h=H*R,p=Pt*R;
+const lat=E*Math.cos(h)-Nn*Math.sin(h),fw=E*Math.sin(h)+Nn*Math.cos(h),z=fw*Math.cos(p)-1.4*Math.sin(p),y=-fw*Math.sin(p)-1.4*Math.cos(p);
+if(z<.3)return null;return{x:cw/2+f*lat/z,y:ch/2-f*y/z,z}}
+let lt=0;
+function loop(t){if(!run)return;requestAnimationFrame(loop);if(t-lt<33)return;lt=t;
+const c=$('#cv'),dpr=Math.min(devicePixelRatio||1,1.5),cw=c.clientWidth*dpr|0,ch=c.clientHeight*dpr|0;if(c.width!=cw)c.width=cw;if(c.height!=ch)c.height=ch;
+const g=c.getContext('2d'),f=cw*.95,u=at(S);g.clearRect(0,0,cw,ch);
+if(!stream){g.fillStyle='#10131a';g.fillRect(0,0,cw,ch)}
+/* path */
+const pts=[];for(let s=S;s<=Math.min(tot,S+40);s+=1){const q=proj(u,at(s),cw,ch,f);if(q)pts.push({...q,s})}
+if(pts.length>1){g.lineCap=g.lineJoin='round';
+for(let i=pts.length-1;i>0;i--){const a=pts[i-1],b=pts[i],w=Math.max(2,f*.45/b.z);g.strokeStyle='rgba(245,197,66,.25)';g.lineWidth=w*1.8;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();g.strokeStyle='#f5c542';g.lineWidth=w*.8;g.stroke()}
+const ph=(t/400)%3;pts.forEach(q=>{if(((q.s-S)%3+3)%3<1&&q.s-S>1.5){const w=f*.5/q.z;g.fillStyle='#fff';g.beginPath();g.moveTo(q.x,q.y-w*.5);g.lineTo(q.x-w*.6,q.y+w*.35);g.lineTo(q.x,q.y+w*.1);g.lineTo(q.x+w*.6,q.y+w*.35);g.closePath();g.globalAlpha=Math.max(.2,1-(q.s-S-ph)/40);g.fill();g.globalAlpha=1}})}
+/* destination pin */
+const dp=proj(u,P[P.length-1],cw,ch,f);if(dp&&dp.z<80){const y=dp.y-f*1.5/dp.z-8*Math.sin(t/250),r=Math.max(10,f*.5/dp.z);g.fillStyle='#3ddc97';g.beginPath();g.arc(dp.x,y,r,0,7);g.fill();g.fillStyle='#000';g.font='bold '+r*1.1+'px sans-serif';g.textAlign='center';g.fillText('📍',dp.x,y+r*.4)}
+/* direction arrow */
+const tg=at(S+7),dx=tg.x-u.x,dy=tg.y-u.y,rel=ang(Math.atan2(dx,-dy)/R+D.north-H);
+g.save();g.translate(cw/2,ch*.78);g.rotate(rel*R);g.fillStyle='rgba(61,220,151,.9)';g.shadowColor='#3ddc97';g.shadowBlur=20;const a=cw*.07;g.beginPath();g.moveTo(0,-a);g.lineTo(a*.8,a*.7);g.lineTo(0,a*.3);g.lineTo(-a*.8,a*.7);g.closePath();g.fill();g.restore();
+const left=tot-S;$('#info').innerHTML='<b>'+dest.name+'</b><br>'+(left<4?'✅ وصلت!':'باقي '+Math.round(left)+' م · '+Math.max(1,Math.round(left/1.2/60))+' د')+(man?'<br><small>وضع تجريبي: اسحب للدوران</small>':'')+(stream?'':'<br><small>📷 الكاميرا غير مفعّلة: اسمح بها من إعدادات المتصفح</small>');
+mini(u)}
+function mini(u){const c=$('#mm'),g=c.getContext('2d'),k=7;g.clearRect(0,0,220,220);g.save();g.beginPath();g.arc(110,110,110,0,7);g.clip();g.translate(110,110);g.rotate((D.north-H)*R);
+g.strokeStyle='#fff4';g.lineWidth=5;D.edges.forEach(([a,b])=>{const p=N(a),q=N(b);g.beginPath();g.moveTo((p.x*D.mpp-u.x)*k,(p.y*D.mpp-u.y)*k);g.lineTo((q.x*D.mpp-u.x)*k,(q.y*D.mpp-u.y)*k);g.stroke()});
+g.strokeStyle='#f5c542';g.lineWidth=6;g.beginPath();P.forEach((p,i)=>{const x=(p.x-u.x)*k,y=(p.y-u.y)*k;i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();g.restore();
+g.fillStyle='#4aa3ff';g.beginPath();g.moveTo(110,96);g.lineTo(120,120);g.lineTo(110,114);g.lineTo(100,120);g.closePath();g.fill()}
+
+/* ---------- Admin ---------- */
+let tool='add',sel=null,lnk=null,sc=null,drag=null,bg=null,inited=0;const ac=$('#ac'),ag=ac.getContext('2d');
+const HINT={add:'اضغط على الماب لإضافة نقطة. ارسم الممرات كنقاط متتالية (تقاطعات) ثم اربطها.',link:'اضغط نقطة ثم نقطة تانية لربطهم (أو لفصلهم لو مربوطين).',move:'اسحب النقطة لتحريكها، واضغط عليها لتحديدها ثم "تسمية".',del:'اضغط على نقطة لحذفها مع كل وصلاتها.',scale:'اضغط على نقطتين على الماب المسافة الحقيقية بينهم معروفة (مثلاً عرض مبنى) ثم اكتب الأمتار.'};
+function admInit(){if(!inited){inited=1;$('#north').value=D.north;setTool('add')}loadBg();draw()}
+function setTool(t){tool=t;lnk=null;sc=null;document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));$('#hint').textContent=HINT[t]}
+$('#tools').onclick=e=>{if(e.target.dataset.t)setTool(e.target.dataset.t)};
+function loadBg(){bg=null;if(D.img){const i=new Image();i.onload=()=>{bg=i;draw()};i.src=D.img}}
+$('#img').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image();i.onload=()=>{const m=Math.min(1,1400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*m;c.height=i.height*m;c.getContext('2d').drawImage(i,0,0,c.width,c.height);D.w=c.width;D.h=c.height;D.img=c.toDataURL('image/jpeg',.7);save();loadBg();draw()};i.src=URL.createObjectURL(f)};
+$('#noimg').onclick=()=>{D.img=null;D.w=1000;D.h=700;save();bg=null;draw()};
+function draw(){const w=Math.min(900,innerWidth-32),k=w/D.w;ac.width=w;ac.height=D.h*k;ag.clearRect(0,0,w,ac.height);
+if(bg)ag.drawImage(bg,0,0,w,ac.height);else{ag.strokeStyle='#1d2330';for(let x=0;x<w;x+=40){ag.beginPath();ag.moveTo(x,0);ag.lineTo(x,ac.height);ag.stroke()}for(let y=0;y<ac.height;y+=40){ag.beginPath();ag.moveTo(0,y);ag.lineTo(w,y);ag.stroke()}}
+ag.strokeStyle='#f5c542';ag.lineWidth=4;D.edges.forEach(([a,b])=>{const p=N(a),q=N(b);ag.beginPath();ag.moveTo(p.x*k,p.y*k);ag.lineTo(q.x*k,q.y*k);ag.stroke()});
+D.nodes.forEach(n=>{ag.fillStyle=n.t=='gate'?'#3ddc97':n.t=='place'?'#ff6b6b':'#4aa3ff';ag.beginPath();ag.arc(n.x*k,n.y*k,n.t=='junc'?6:10,0,7);ag.fill();if(n==sel||n.id==lnk){ag.strokeStyle='#fff';ag.lineWidth=3;ag.stroke()}
+if(n.name){ag.font='bold 13px sans-serif';ag.textAlign='center';ag.lineWidth=4;ag.strokeStyle='#000';ag.strokeText(n.name,n.x*k,n.y*k-16);ag.fillStyle='#fff';ag.fillText(n.name,n.x*k,n.y*k-16)}});
+if(sc){ag.fillStyle='#fff';ag.beginPath();ag.arc(sc.x*k,sc.y*k,6,0,7);ag.fill()}
+$('#mpp').textContent=(+D.mpp).toFixed(3)}
+function pos(e){const r=ac.getBoundingClientRect(),k=D.w/r.width;return{x:(e.clientX-r.left)*k,y:(e.clientY-r.top)*k}}
+const hit=p=>D.nodes.find(n=>Math.hypot(n.x-p.x,n.y-p.y)<24*D.w/ac.width);
+ac.onpointerdown=e=>{const p=pos(e),n=hit(p);
+if(tool=='add'){const t=$('#nt').value;let nm='';if(t!='junc')nm=prompt(t=='gate'?'اسم البوابة':'اسم الوجهة (مثال: عمارة 12)')||'';if(t!='junc'&&!nm)return;D.nodes.push({id:'n'+Date.now().toString(36),x:p.x,y:p.y,name:nm,t})}
+else if(tool=='link'&&n){if(!lnk)lnk=n.id;else if(lnk!=n.id){const i=D.edges.findIndex(([a,b])=>(a==lnk&&b==n.id)||(b==lnk&&a==n.id));i>=0?D.edges.splice(i,1):D.edges.push([lnk,n.id]);lnk=null}else lnk=null}
+else if(tool=='move'){sel=n||null;drag=n}
+else if(tool=='del'&&n){D.nodes=D.nodes.filter(x=>x!=n);D.edges=D.edges.filter(([a,b])=>a!=n.id&&b!=n.id)}
+else if(tool=='scale'){if(!sc)sc=p;else{const px=Math.hypot(p.x-sc.x,p.y-sc.y),m=parseFloat(prompt('المسافة الحقيقية بين النقطتين بالمتر؟'));if(m>0&&px>0){D.mpp=m/px}sc=null}}
+save();draw()};
+ac.onpointermove=e=>{if(drag){const p=pos(e);drag.x=p.x;drag.y=p.y;draw()}};ac.onpointerup=()=>{if(drag)save();drag=null};
+$('#ren').onclick=()=>{if(!sel)return alert('حدد نقطة أولاً بأداة التحريك');const nm=prompt('الاسم:',sel.name);if(nm!==null)sel.name=nm;const t=prompt('النوع: junc أو place أو gate',sel.t);if(['junc','place','gate'].includes(t))sel.t=t;save();draw()};
+$('#north').oninput=e=>{D.north=+e.target.value||0;save()};
+$('#mkqr').onclick=()=>{const b=$('#qrs');b.innerHTML='';const base=location.href.split('#')[0];const gs=D.nodes.filter(n=>n.t=='gate');if(!gs.length)b.textContent='أضف بوابة أولاً';
+gs.forEach(n=>{const d=document.createElement('div');d.className='qr';b.appendChild(d);new QRCode(d,{text:base+'#g-'+n.id,width:150,height:150});d.insertAdjacentHTML('beforeend','<div>'+n.name+'</div>')})};
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='map.json';a.click()};
+$('#imp').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{D=JSON.parse(t);save();admInit();$('#north').value=D.north}catch(x){alert('ملف غير صالح')}})};
+$('#pub').onclick=async()=>{let t=sessionStorage.getItem('tk')||prompt('كلمة سر الأدمن (ADMIN_TOKEN)');if(!t)return;try{const r=await fetch('/api/map',{method:'POST',headers:{'Content-Type':'application/json','x-admin-token':t},body:JSON.stringify(D)});if(r.status==401){sessionStorage.removeItem('tk');return alert('كلمة السر غير صحيحة')}if(!r.ok)throw 0;sessionStorage.setItem('tk',t);alert('تم النشر ✅ الزوار هيشوفوا الخريطة الجديدة')}catch(e){alert('تعذر النشر، تأكد من السيرفر')}};
+$('#rst').onclick=()=>{if(confirm('إعادة النموذج الافتراضي؟')){D=JSON.parse(JSON.stringify(SAMPLE));save();$('#north').value=0;admInit()}};
+addEventListener('resize',()=>{if(location.hash=='#admin')draw()});
+fetch('/api/map',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(j=>j||fetch('/map.json',{cache:'no-store'}).then(r=>r.json()).catch(()=>null)).then(j=>{D=(location.hash=='#admin'&&L)||j||L||JSON.parse(JSON.stringify(SAMPLE));mode()});
+</script>
+</body>
+</html>
